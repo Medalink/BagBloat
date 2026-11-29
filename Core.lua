@@ -361,7 +361,11 @@ local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem)
         local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
         isQuestItem = classID == QUEST_ITEM_CLASS
     end
-    if not isQuestItem then return nil end
+    if not isQuestItem then
+        local tableOwner = TableOwnerInLog(itemID)
+        if tableOwner then return "active", tableOwner end
+        return nil
+    end
 
     local owner = OwnerInLog(itemID, itemName)
     if owner then return "active", owner end
@@ -393,6 +397,7 @@ local function IsRelevant(bag, slot, itemID)
         relevant[itemID] = true
         return true
     end
+    if QUEST_ITEMS[itemID] then return TableOwnerInLog(itemID) ~= nil end
     -- A "no" is only final once the item has loaded: before that the quest
     -- info can be empty for an item that does start a quest.
     if classID ~= nil and C_Item.GetItemNameByID(itemID) then relevant[itemID] = false end
