@@ -29,7 +29,7 @@ Bag Bloat calls an item safe to delete only when it starts a quest you completed
 
 It cannot always tell which quest an item belongs to. A quest can hand you an item to deliver without listing it as an objective, and deleting that item abandons the quest. Such an item shows as On quest when Bag Bloat can tie it to the quest: by its built-in table of quest items, the quest's item button, an objective that names it, having seen you accept the quest, or the quest's summary. Otherwise it shows as Quest unknown. Keep a Quest unknown item unless you know it is a leftover.
 
-The built-in table lists about 2,000 items of the classic quests, each with the quests that hand it out, use it up or ask for it, and a few items of Forever's own quests. It is built from the cmangos classic database (GPL-3.0) and checked against the game client's item names.
+The built-in table lists about 2,200 items of the classic quests, each with the quests that hand it out, use it up or ask for it, and a few items of Forever's own quests. It is built from the cmangos classic database (GPL-3.0) and checked against the game client's item names.
 
 ## Quest details
 

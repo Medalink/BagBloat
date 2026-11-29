@@ -8,7 +8,6 @@
 #       --classicdb <ClassicDB_1_12_1_*.sql.gz from cmangos/classic-db Full_DB/> \
 #       --item <Item.csv from the Forever client> \
 #       --itemsparse <ItemSparse.csv from the Forever client> \
-#       --questv2 <QuestV2.csv from the Forever client> \
 #       --forever tools/forever_quest_items.csv \
 #       --out QuestItems.lua [--commit <classic-db sha>]
 #
@@ -29,7 +28,10 @@ import sys
 csv.field_size_limit(1 << 28)
 
 QUEST_ITEM_CLASS = 12
+LINE_WIDTH = 100
 WDB_HEADER_BYTES = 24
+WDB_RECORD_SIZE_BYTE = 12
+WDB_FOREVER_RECORD_SIZE = 12296
 WDB_START_ITEM_BYTE = 96
 
 # quest_template columns in the cmangos classic dump.
@@ -41,6 +43,8 @@ QUEST_COLUMNS = 130
 # item_template columns.
 COL_ITEM_ENTRY = 0
 COL_ITEM_NAME = 3
+
+CLASSIC_SRC_ITEM_CORRECTIONS = {9018: 22047}
 
 
 def sql_rows(line):
@@ -91,9 +95,10 @@ def read_classic(path):
                 for row in sql_rows(line):
                     if len(row) != QUEST_COLUMNS:
                         sys.exit("quest_template row has %d columns, expected %d" % (len(row), QUEST_COLUMNS))
+                    quest_id = int(row[COL_ENTRY])
                     quests.append((
-                        int(row[COL_ENTRY]),
-                        int(row[COL_SRC_ITEM]),
+                        quest_id,
+                        CLASSIC_SRC_ITEM_CORRECTIONS.get(quest_id, int(row[COL_SRC_ITEM])),
                         [int(row[c]) for c in COLS_REQ_SOURCE],
                         [int(row[c]) for c in COLS_REQ_ITEM],
                     ))
@@ -103,18 +108,15 @@ def read_classic(path):
     return quests, item_names
 
 
-def read_client(item_csv, itemsparse_csv, questv2_csv):
-    item_class, names, quest_ids = {}, {}, set()
+def read_client(item_csv, itemsparse_csv):
+    item_class, names = {}, {}
     with open(item_csv, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             item_class[int(row["ID"])] = int(row["ClassID"])
     with open(itemsparse_csv, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             names[int(row["ID"])] = row["Display_lang"]
-    with open(questv2_csv, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            quest_ids.add(int(row["ID"]))
-    return item_class, names, quest_ids
+    return item_class, names
 
 
 def read_quest_cache(path):
@@ -123,6 +125,10 @@ def read_quest_cache(path):
         data = f.read()
     if data[:4] != b"TSQW":
         sys.exit("%s is not a quest cache" % path)
+    record_size = struct.unpack_from("<I", data, WDB_RECORD_SIZE_BYTE)[0]
+    if record_size != WDB_FOREVER_RECORD_SIZE:
+        sys.exit("%s has record size %d, not Forever's %d: its start items sit at another offset"
+                 % (path, record_size, WDB_FOREVER_RECORD_SIZE))
     pairs, pos = [], WDB_HEADER_BYTES
     while pos + 8 <= len(data):
         quest_id, length = struct.unpack_from("<II", data, pos)
@@ -156,6 +162,21 @@ def write_forever(path, pairs, names):
             f.write('%d,%d,"%s"\n' % (quest_id, item_id, name.replace('"', '""')))
 
 
+def entry_pieces(item_id, owners):
+    """Returns one item's table entry as strings that each fit on a line."""
+    if len(owners) == 1:
+        return ["[%d]=%d," % (item_id, owners[0])]
+    pieces, cur = [], "[%d]={" % item_id
+    for i, quest_id in enumerate(owners):
+        token = "%d%s" % (quest_id, "}," if i == len(owners) - 1 else ",")
+        if len(cur) + len(token) > LINE_WIDTH - 4:
+            pieces.append(cur)
+            cur = ""
+        cur += token
+    pieces.append(cur)
+    return pieces
+
+
 def norm(name):
     return " ".join(name.lower().split())
 
@@ -165,7 +186,6 @@ def main():
     p.add_argument("--classicdb", required=True)
     p.add_argument("--item", required=True)
     p.add_argument("--itemsparse", required=True)
-    p.add_argument("--questv2", required=True)
     p.add_argument("--forever", required=True)
     p.add_argument("--questcache")
     p.add_argument("--out", required=True)
@@ -173,17 +193,14 @@ def main():
     a = p.parse_args()
 
     quests, classic_names = read_classic(a.classicdb)
-    item_class, names, quest_ids = read_client(a.item, a.itemsparse, a.questv2)
+    item_class, names = read_client(a.item, a.itemsparse)
 
     by_item = {}
     counts = {"handed out": 0, "used up": 0, "asked for": 0}
-    dropped_quest, dropped_item, renamed = set(), set(), {}
+    dropped_item, renamed = set(), {}
 
     def add(quest_id, item_id, kind, quest_class_only):
         if item_id <= 0:
-            return
-        if quest_id not in quest_ids:
-            dropped_quest.add(quest_id)
             return
         if item_id not in names:
             dropped_item.add(item_id)
@@ -226,21 +243,17 @@ def main():
         write_forever(a.forever, forever, names)
     forever_added = 0
     for quest_id, item_id in sorted(forever):
-        if quest_id in quest_ids and item_id in names and quest_id not in by_item.get(item_id, ()):
+        if item_id in names and quest_id not in by_item.get(item_id, ()):
             by_item.setdefault(item_id, set()).add(quest_id)
             forever_added += 1
 
     lines, cur = [], "  "
     for item_id in sorted(by_item):
-        owners = sorted(by_item[item_id])
-        if len(owners) == 1:
-            piece = "[%d]=%d," % (item_id, owners[0])
-        else:
-            piece = "[%d]={%s}," % (item_id, ",".join(str(q) for q in owners))
-        if len(cur) + len(piece) > 100:
-            lines.append(cur.rstrip())
-            cur = "  "
-        cur += piece + " "
+        for piece in entry_pieces(item_id, sorted(by_item[item_id])):
+            if len(cur) + len(piece) > LINE_WIDTH:
+                lines.append(cur.rstrip())
+                cur = "  "
+            cur += piece + " "
     if cur.strip():
         lines.append(cur.rstrip())
 
@@ -262,7 +275,6 @@ def main():
     for kind in ("handed out", "used up", "asked for"):
         print("pairs, %s: %d" % (kind, counts[kind]))
     print("pairs from the Forever file: %d" % forever_added)
-    print("dropped, quest not in the client: %d" % len(dropped_quest))
     print("dropped, item not in the client: %d" % len(dropped_item))
     print("dropped, item name differs: %d" % len(renamed))
     for item_id in sorted(renamed)[:40]:

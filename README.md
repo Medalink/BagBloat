@@ -37,7 +37,7 @@ to the quest: by its built-in table of quest items, the quest's item button,
 an objective that names it, having seen you accept the quest, or the quest's
 summary. Otherwise it shows as Quest unknown.
 
-The built-in table lists about 2,000 items of the classic quests, each with
+The built-in table lists about 2,200 items of the classic quests, each with
 the quests that hand it out, use it up or ask for it, and a few items of
 Forever's own quests. It is built by `tools/gen_quest_items.py` from the
 cmangos classic database (GPL-3.0, see THIRD-PARTY.md), checked against the
