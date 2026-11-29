@@ -331,9 +331,9 @@ local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem)
         return "secret", questID and questID > 0 and questID or nil
     end
     if questID and questID > 0 then
-        if isActive or logQuests[questID] or C_QuestLog.IsOnQuest(questID) then
-            return "active", questID
-        end
+        if isActive or OnQuest(questID) then return "active", questID end
+        local tableOwner = TableOwnerInLog(itemID)
+        if tableOwner then return "active", tableOwner end
         -- A quest with no title is a hidden one, never shown to the player,
         -- so only a named quest can make the item safe to delete.
         local title = QuestTitle(questID)
