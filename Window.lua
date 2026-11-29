@@ -555,6 +555,8 @@ function ns.RefreshWindow()
     end
     if #records == 0 then
         summary:SetText("")
+    elseif not ns.logComplete then
+        summary:SetText("Expand your whole quest log to see what is safe to delete")
     elseif ns.safeCount == 0 then
         summary:SetFormattedText("%d quest items, none safe to delete", #records)
     else

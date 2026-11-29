@@ -118,6 +118,7 @@ local bagsDirty, questsDirty = true, true
 local scanCount, lastScanMs = 0, 0
 ns.safeCount = 0
 ns.safeBagCount = 0
+ns.logComplete = true
 
 function ns.IsPlain(v)
     return not (issecretvalue and issecretvalue(v))
@@ -223,6 +224,7 @@ local function ReadQuestLog()
     wipe(logQuests); wipe(logObjectives); wipe(objText); wipe(objQuest); wipe(specialItems)
     wipe(logZone); wipe(summaryQuest)
     local header
+    local questsRead = 0
     local i = 1
     while true do
         local info = C_QuestLog.GetInfo(i)
@@ -233,6 +235,7 @@ local function ReadQuestLog()
         end
         local questID = not info.isHeader and info.questID
         if questID and questID > 0 then
+            questsRead = questsRead + 1
             logQuests[questID] = info
             logZone[questID] = header or MapZoneName(questID)
             local objs = C_QuestLog.GetQuestObjectives(questID)
@@ -259,6 +262,8 @@ local function ReadQuestLog()
         end
         i = i + 1
     end
+    local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
+    ns.logComplete = not questsInLog or questsRead >= questsInLog
 end
 
 -- 0 means the client has not loaded the quest yet, not level 0.
@@ -321,6 +326,7 @@ local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem)
             if done or (level and IsGray(level)) then
                 local owner = OwnerInLog(itemID, itemName)
                 if owner then return "active", owner end
+                if not ns.logComplete then return "orphan" end
                 return done and "done" or "gray", questID
             end
             if level then return "starter", questID end
@@ -1000,6 +1006,7 @@ local function AbandonDialogOwner(itemID)
         and QL.GetSelectedQuest) then
         return
     end
+    if StaticPopup_Visible("ABANDON_QUEST") or StaticPopup_Visible("ABANDON_QUEST_WITH_ITEMS") then return end
     local selectedBefore, abandonTargetBefore = QL.GetSelectedQuest(), QL.GetAbandonQuest()
     local owner, questsWithItems = nil, 0
     for questID in pairs(logQuests) do
@@ -1013,8 +1020,10 @@ local function AbandonDialogOwner(itemID)
             end
         end
     end
-    QL.SetSelectedQuest(abandonTargetBefore or 0)
-    QL.SetAbandonQuest()
+    if abandonTargetBefore and logQuests[abandonTargetBefore] then
+        QL.SetSelectedQuest(abandonTargetBefore)
+        QL.SetAbandonQuest()
+    end
     QL.SetSelectedQuest(selectedBefore or 0)
     return owner, questsWithItems
 end
@@ -1103,8 +1112,11 @@ function ns.Explain(bag, slot, itemID)
     for _ in pairs(logQuests) do readQuests = readQuests + 1 end
     local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
     add("log quests read", readQuests .. " of " .. tostring(questsInLog))
+    add("whole log read", ns.logComplete)
     local abandonOwner, withItems = AbandonDialogOwner(itemID)
-    if withItems then
+    if not withItems then
+        add("destroyed on abandoning", "not read (no such API, or the abandon dialog is open)")
+    else
         add("log quests that destroy an item when abandoned", withItems)
         add("destroyed on abandoning", abandonOwner and (abandonOwner .. " " .. tostring(QuestTitle(abandonOwner)))
             or "none")

@@ -26,11 +26,17 @@ or secret quest, or cannot be matched to a quest. This works in the game's own
 bags and bank and in EllesmereUI Bags and its bank.
 
 Bag Bloat calls an item safe to delete only when it starts a quest you
-completed or a quest that is gray for you, and no quest in your log names it.
+completed or a quest that is gray for you, and no quest it can read in your
+log names it. When it cannot read every quest in your log, for example under a
+collapsed header, it calls nothing safe to delete and the window asks you to
+expand the log.
+
 It cannot always tell which quest an item belongs to. A quest can hand you an
 item to deliver without listing it as an objective, and deleting that item
-abandons the quest. Such an item shows as On quest when Bag Bloat saw you
-accept the quest, and as Quest unknown otherwise.
+abandons the quest. Such an item shows as On quest when Bag Bloat can tie it
+to the quest: by the quest's item button, an objective that names it, having
+seen you accept the quest, or the quest's summary. Otherwise it shows as Quest
+unknown.
 
 Hold Alt while hovering a quest item for the quest ID, its status, your
 objective progress and the item ID.
