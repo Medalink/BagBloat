@@ -12,6 +12,7 @@
 ## X-Wago-ID: ANz7W564
 
 QuestZones.lua
+QuestItems.lua
 Core.lua
 Options.lua
 Marks.lua

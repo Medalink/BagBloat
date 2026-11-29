@@ -33,9 +33,17 @@ nothing safe to delete.
 It cannot always tell which quest an item belongs to. A quest can hand you an
 item to deliver without listing it as an objective, and deleting that item
 abandons the quest. Such an item shows as On quest when Bag Bloat can tie it
-to the quest: by the quest's item button, an objective that names it, having
-seen you accept the quest, or the quest's summary. Otherwise it shows as Quest
-unknown.
+to the quest: by its built-in table of quest items, the quest's item button,
+an objective that names it, having seen you accept the quest, or the quest's
+summary. Otherwise it shows as Quest unknown.
+
+The built-in table lists about 2,000 items of the classic quests, each with
+the quests that hand it out, use it up or ask for it, and a few items of
+Forever's own quests. It is built by `tools/gen_quest_items.py` from the
+cmangos classic database (GPL-3.0, see THIRD-PARTY.md), checked against the
+game client's item names. The Forever items are in
+`tools/forever_quest_items.csv`, read from a game client's quest cache; run
+the tool with `--questcache` to add the quests your own client has seen.
 
 Hold Alt while hovering a quest item for the quest ID, its status, your
 objective progress and the item ID.

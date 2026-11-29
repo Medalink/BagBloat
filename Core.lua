@@ -6,6 +6,7 @@ local gmatch, gsub, lower, match = string.gmatch, string.gsub, string.lower, str
 
 -- [questID] = the area a quest-starting item belongs to, from QuestZones.lua.
 local QUEST_AREA = ns.QUEST_AREA or {}
+local QUEST_ITEMS = ns.QUEST_ITEMS or {}
 
 local QUEST_ITEM_CLASS = Enum.ItemClass and Enum.ItemClass.Questitem or 12
 local BAG = Enum.BagIndex
@@ -285,8 +286,23 @@ local function IsGray(level)
     return level - UnitEffectiveLevel("player") < -UnitQuestTrivialLevelRange("player")
 end
 
+local function OnQuest(questID)
+    return logQuests[questID] ~= nil or C_QuestLog.IsOnQuest(questID)
+end
+
+local function TableOwnerInLog(itemID)
+    local known = QUEST_ITEMS[itemID]
+    if type(known) == "number" then return OnQuest(known) and known or nil end
+    if not known then return end
+    for i = 1, #known do
+        if OnQuest(known[i]) then return known[i] end
+    end
+end
+
 local function OwnerInLog(itemID, name)
-    local owner = specialItems[itemID]
+    local owner = TableOwnerInLog(itemID)
+    if owner then return owner, "quest item table" end
+    owner = specialItems[itemID]
     if owner then return owner, "the quest's item button" end
     local named = name and name ~= ""
     if named then
@@ -295,7 +311,7 @@ local function OwnerInLog(itemID, name)
         end
     end
     owner = ns.CharDB().given[itemID]
-    if owner and (logQuests[owner] or C_QuestLog.IsOnQuest(owner)) then return owner, "came with the quest" end
+    if owner and OnQuest(owner) then return owner, "came with the quest" end
     -- Only the name's last word counts ("Blade" in "Beguiler's Blade"): any
     -- word would tie "Stormwind Orders" to every quest that names Stormwind.
     local last = named and #summaryQuest > 0 and match(lower(name), "(%a%a%a%a+)%A*$")
@@ -1079,6 +1095,8 @@ function ns.Explain(bag, slot, itemID)
     add("in secret list", SECRET_ITEMS[itemID] == true)
     add("kept by you", cdb.keep[itemID] == true)
     add("hidden by you", cdb.hide[itemID] == true)
+    local known = QUEST_ITEMS[itemID]
+    add("quests in the item table", type(known) == "table" and table.concat(known, ", ") or known or "none")
     add("came with quest", cdb.given[itemID] or "none")
     add("log quests with no item objective", #summaryQuest)
     add("owner in log", owner and (owner .. " " .. tostring(QuestTitle(owner)) .. " (" .. how .. ")") or "none")
