@@ -225,7 +225,7 @@ local function PickGroup(rec)
         end
         return g
     end
-    otherGroup = otherGroup or NewGroup("Not in your quest log", "other")
+    otherGroup = otherGroup or NewGroup("Other quest items", "other")
     return otherGroup
 end
 

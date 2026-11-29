@@ -10,7 +10,7 @@ window:
 | --- | --- |
 | Quest done | The item starts a quest you already completed. Safe to delete. |
 | Gray quest | The item starts a quest that is gray for your level. Safe to delete. |
-| No quest in log | A quest item that no quest in your log uses, often left over from a quest you finished or dropped. Check before deleting. |
+| Quest unknown | A quest item Bag Bloat cannot match to a quest. It may be a leftover, or a quest in your log may still need it. Keep it unless you know it is a leftover. |
 | Starts a quest | The item starts a quest you have not done and that still gives experience. |
 | Hidden quest | The item starts a quest that has no name, which is how the game hides a quest. Keep it. |
 | Secret quest | The item belongs to a known secret quest chain, such as the Dawn Waker chain the Skyborne ring starts, the Stone Key, the Bloody Map, the Coldflame Saber, Lyn the Ignored, Ta'shkal or the Malignant Root. Always kept. |
@@ -20,10 +20,17 @@ window:
 An item you hide from the window is labeled Hidden by you. It gets no tooltip line and no bag icon.
 
 In your bags, each quest item also gets a corner icon: a green check when you
-have the quest or already completed it, a red X when the quest is gray or no quest in your log uses the item, and a
-question mark when it starts a quest you have not picked up or belongs to a hidden
-or secret quest. This works in the game's own bags and bank and in EllesmereUI
-Bags and its bank.
+have the quest or already completed it, a red X when the quest is gray, and a
+question mark when it starts a quest you have not picked up, belongs to a hidden
+or secret quest, or cannot be matched to a quest. This works in the game's own
+bags and bank and in EllesmereUI Bags and its bank.
+
+Bag Bloat calls an item safe to delete only when it starts a quest you
+completed or a quest that is gray for you, and no quest in your log names it.
+It cannot always tell which quest an item belongs to. A quest can hand you an
+item to deliver without listing it as an objective, and deleting that item
+abandons the quest. Such an item shows as On quest when Bag Bloat saw you
+accept the quest, and as Quest unknown otherwise.
 
 Hold Alt while hovering a quest item for the quest ID, its status, your
 objective progress and the item ID.
@@ -39,15 +46,15 @@ The window groups items as follows, in this order:
 
 - Ready to turn in: items for quests in your log that you can turn in now.
 - Your current zone, then the other zones A to Z, by the zone of each item's quest.
-- Not in your quest log: items no quest in your log uses.
+- Other quest items: items with no zone, such as Quest unknown items.
 - Safe to delete.
 - Hidden by you. This group starts folded.
 
 An item that starts a quest you have not picked up is listed under the zone
 where that quest is turned in, for the 160 classic quests the bundled table
 knows. The table is built from pfQuest data (MIT, see THIRD-PARTY.md) by
-`tools/gen_quest_zones.py`. Other quest-starting items stay under Not in your
-quest log.
+`tools/gen_quest_zones.py`. Other quest-starting items stay under Other quest
+items.
 
 Click a group's header to fold or unfold it; it remembers which groups you
 folded. The search box at the top right filters the list by item name, quest

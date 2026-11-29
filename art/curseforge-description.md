@@ -6,7 +6,7 @@ Each quest item gets one label. It shows in the item's tooltip, so it works with
 
 - **Quest done.** The item starts a quest you already completed. Safe to delete.
 - **Gray quest.** The item starts a quest that is gray for your level. Safe to delete.
-- **No quest in log.** A quest item that no quest in your log uses, often left over from a quest you finished or dropped. Check before deleting.
+- **Quest unknown.** A quest item Bag Bloat cannot match to a quest. It may be a leftover, or a quest in your log may still need it. Keep it unless you know it is a leftover.
 - **Starts a quest.** The item starts a quest you have not done that is still worth experience.
 - **Hidden quest.** The item starts a quest that has no name, which is how the game hides a quest. Keep it.
 - **Secret quest.** The item belongs to a known secret quest chain, such as the Dawn Waker chain the Skyborne ring starts, the Stone Key, the Bloody Map, the Coldflame Saber, Lyn the Ignored, Ta'shkal or the Malignant Root. Bag Bloat always keeps these, whatever the game reports.
@@ -20,8 +20,14 @@ An item you hide from the window is labeled Hidden by you. It gets no tooltip li
 Each quest item also gets an icon in the corner of its slot. This works in the game's own bags and bank and in EllesmereUI Bags and its bank.
 
 - **Green check.** You have the quest or already completed it (On quest, Quest done).
-- **Red X.** The quest is gray for your level, or no quest in your log uses the item (Gray quest, No quest in log).
-- **Question mark.** It starts a quest you have not picked up, or belongs to a hidden quest (Starts a quest, Hidden quest, Secret quest).
+- **Red X.** The quest is gray for your level (Gray quest).
+- **Question mark.** It starts a quest you have not picked up, belongs to a hidden quest, or cannot be matched to a quest (Starts a quest, Hidden quest, Secret quest, Quest unknown).
+
+## What is safe to delete
+
+Bag Bloat calls an item safe to delete only when it starts a quest you completed or a quest that is gray for you, and no quest in your log names it.
+
+It cannot always tell which quest an item belongs to. A quest can hand you an item to deliver without listing it as an objective, and deleting that item abandons the quest. Such an item shows as On quest when Bag Bloat saw you accept the quest, and as Quest unknown otherwise. Keep a Quest unknown item unless you know it is a leftover.
 
 ## Quest details
 
@@ -31,10 +37,10 @@ Hold Alt while hovering a quest item to see the quest ID, whether the quest is c
 
 Type `/bloat` or `/bagbloat`, or click Bag Bloat in the addon compartment by the minimap. The window lists your quest items and shows how many are safe to delete.
 
-- Items are grouped in this order: Ready to turn in, your current zone, other zones A to Z, Not in your quest log, Safe to delete, and Hidden by you.
+- Items are grouped in this order: Ready to turn in, your current zone, other zones A to Z, Other quest items, Safe to delete, and Hidden by you.
 - Ready to turn in holds items for quests in your log that you can turn in now.
-- Items are grouped by the zone of their quest. Not in your quest log holds items no quest in your log uses.
-- An item that starts a quest you have not picked up is listed under the zone where that quest is turned in, for 160 classic quests. That table is built from pfQuest data (MIT). Other quest-starting items stay under Not in your quest log.
+- Items are grouped by the zone of their quest. Other quest items holds items with no zone, such as Quest unknown items.
+- An item that starts a quest you have not picked up is listed under the zone where that quest is turned in, for 160 classic quests. That table is built from pfQuest data (MIT). Other quest-starting items stay under Other quest items.
 - Click a group's header to fold or unfold it. Hidden by you starts folded. The window remembers which groups you folded.
 - Type in the search box at the top right to filter by item name, quest title or zone. While it has text, every match shows. Escape clears the text, then closes the window.
 - Bank items stay listed from your last bank visit, marked (bank), so you can see them away from the bank.
@@ -69,4 +75,4 @@ The window does not open by itself in combat; it opens when combat ends if the b
 
 ## How it decides
 
-Quest-starting items are checked against your completed quests, your quest log and the quest's level. Items that a quest asks you to collect are matched by name against the objectives of the quests in your log. A quest item that matches nothing in your log is marked No quest in log. Items from known secret quest chains are always kept. Bag Bloat scans your bags only when they or your quest log change. In combat it only shows what it already knows and checks again once combat ends.
+Quest-starting items are checked against your completed quests, your quest log and the quest's level. Items that a quest asks you to collect are matched by name against the objectives of the quests in your log. An item that starts a completed or gray quest is checked against those objectives too, and stays On quest when one names it. A quest item that matches nothing is marked Quest unknown. Items from known secret quest chains are always kept. Bag Bloat scans your bags only when they or your quest log change. In combat it only shows what it already knows and checks again once combat ends.

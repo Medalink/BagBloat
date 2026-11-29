@@ -39,11 +39,10 @@ local BANK_TYPE = Enum.BankType and Enum.BankType.Character
 local BANKER = Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
 
 -- order sorts the window: things you can delete first, things to keep last.
--- mark picks the bag icon: check (have it or done it), x (gray or unused), question (not started, hidden or secret).
 ns.VERDICTS = {
     done    = { order = 1, safe = true, mark = "check",  label = "Quest done",      status = "Completed",         tip = "Quest already completed. Safe to delete.",   r = 0.30, g = 0.85, b = 0.40 },
     gray    = { order = 2, safe = true, mark = "x",  label = "Gray quest",      status = "Not started",       tip = "Quest is gray for you. Safe to delete.",     r = 0.62, g = 0.62, b = 0.62 },
-    orphan  = { order = 3, mark = "x", label = "No quest in log", tip = "No quest in your log uses this. Check before deleting.", r = 1.00, g = 0.40, b = 0.30 },
+    orphan  = { order = 3, mark = "question", label = "Quest unknown", tip = "Can't match this to a quest. Keep it unless you know it is a leftover.", r = 1.00, g = 0.70, b = 0.25 },
     starter = { order = 4, mark = "question",  label = "Starts a quest",  status = "Not started",       tip = "Starts a quest you have not done.",       r = 1.00, g = 0.82, b = 0.00 },
     hidden  = { order = 5, mark = "question", label = "Hidden quest", tip = "Starts a hidden quest with no name. Keep it.", r = 1.00, g = 0.62, b = 0.20 },
     secret  = { order = 5, mark = "question", label = "Secret quest", tip = "Part of a secret quest chain. Keep it.", r = 0.75, g = 0.45, b = 1.00 },
@@ -279,10 +278,6 @@ local function IsGray(level)
     return level - UnitEffectiveLevel("player") < -UnitQuestTrivialLevelRange("player")
 end
 
--- The quest in your log that needs an item which starts no quest itself, and
--- how it was found. A quest can hand you an item to deliver that none of its
--- objectives name, so the last two ways cover those: the accept that brought
--- the item, then the quest's summary using the last word of the item's name.
 local function OwnerInLog(itemID, name)
     local owner = specialItems[itemID]
     if owner then return owner, "the quest's item button" end
@@ -321,9 +316,14 @@ local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem)
         local title = QuestTitle(questID)
         local named = title and title ~= ""
         if named then
-            if C_QuestLog.IsQuestFlaggedCompleted(questID) then return "done", questID end
-            local level = QuestLevel(questID)
-            if level then return IsGray(level) and "gray" or "starter", questID end
+            local done = C_QuestLog.IsQuestFlaggedCompleted(questID)
+            local level = not done and QuestLevel(questID)
+            if done or (level and IsGray(level)) then
+                local owner = OwnerInLog(itemID, itemName)
+                if owner then return "active", owner end
+                return done and "done" or "gray", questID
+            end
+            if level then return "starter", questID end
         end
         if questResolved[questID] then return named and "starter" or "hidden", questID end
         if not questRequested[questID] then
@@ -994,6 +994,31 @@ for _, event in ipairs({
     events:RegisterEvent(event)
 end
 
+local function AbandonDialogOwner(itemID)
+    local QL = C_QuestLog
+    if not (QL.GetAbandonQuestItems and QL.SetAbandonQuest and QL.GetAbandonQuest and QL.SetSelectedQuest
+        and QL.GetSelectedQuest) then
+        return
+    end
+    local selectedBefore, abandonTargetBefore = QL.GetSelectedQuest(), QL.GetAbandonQuest()
+    local owner, questsWithItems = nil, 0
+    for questID in pairs(logQuests) do
+        QL.SetSelectedQuest(questID)
+        QL.SetAbandonQuest()
+        local items = QL.GetAbandonQuestItems()
+        if items and #items > 0 then
+            questsWithItems = questsWithItems + 1
+            for _, id in ipairs(items) do
+                if id == itemID then owner = questID end
+            end
+        end
+    end
+    QL.SetSelectedQuest(abandonTargetBefore or 0)
+    QL.SetAbandonQuest()
+    QL.SetSelectedQuest(selectedBefore or 0)
+    return owner, questsWithItems
+end
+
 -- The first slot in your bags, or the open bank, that holds itemID.
 function ns.FindItem(itemID)
     local lastBag = #BAGS + (ns.bankOpen and #BANK_BAGS or 0)
@@ -1074,6 +1099,16 @@ function ns.Explain(bag, slot, itemID)
     add("came with quest", cdb.given[itemID] or "none")
     add("log quests with no item objective", #summaryQuest)
     add("owner in log", owner and (owner .. " " .. tostring(QuestTitle(owner)) .. " (" .. how .. ")") or "none")
+    local readQuests = 0
+    for _ in pairs(logQuests) do readQuests = readQuests + 1 end
+    local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
+    add("log quests read", readQuests .. " of " .. tostring(questsInLog))
+    local abandonOwner, withItems = AbandonDialogOwner(itemID)
+    if withItems then
+        add("log quests that destroy an item when abandoned", withItems)
+        add("destroyed on abandoning", abandonOwner and (abandonOwner .. " " .. tostring(QuestTitle(abandonOwner)))
+            or "none")
+    end
     local verdict, ownerID = ClassifyQuest(itemID, name, questID, isActive, isQuestItem)
     if verdict then verdict = Override(verdict, itemID, cdb.keep, cdb.hide) end
     add("final verdict", verdict and VERDICTS[verdict].label or "not a quest item")
