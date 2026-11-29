@@ -224,18 +224,21 @@ local function ReadQuestLog()
     wipe(logQuests); wipe(logObjectives); wipe(objText); wipe(objQuest); wipe(specialItems)
     wipe(logZone); wipe(summaryQuest)
     local header
-    local questsRead = 0
+    local foldedHeaderIsEmpty, sawEmptyFoldedHeader = false, false
     local i = 1
     while true do
         local info = C_QuestLog.GetInfo(i)
         if not info then break end
         if info.isHeader then
+            if foldedHeaderIsEmpty then sawEmptyFoldedHeader = true end
+            foldedHeaderIsEmpty = info.isCollapsed == true
             header = info.title
             if header == "" then header = nil end
+        else
+            foldedHeaderIsEmpty = false
         end
         local questID = not info.isHeader and info.questID
         if questID and questID > 0 then
-            questsRead = questsRead + 1
             logQuests[questID] = info
             logZone[questID] = header or MapZoneName(questID)
             local objs = C_QuestLog.GetQuestObjectives(questID)
@@ -262,8 +265,7 @@ local function ReadQuestLog()
         end
         i = i + 1
     end
-    local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
-    ns.logComplete = not questsInLog or questsRead >= questsInLog
+    ns.logComplete = not (sawEmptyFoldedHeader or foldedHeaderIsEmpty)
 end
 
 -- 0 means the client has not loaded the quest yet, not level 0.

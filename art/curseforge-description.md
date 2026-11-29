@@ -25,7 +25,7 @@ Each quest item also gets an icon in the corner of its slot. This works in the g
 
 ## What is safe to delete
 
-Bag Bloat calls an item safe to delete only when it starts a quest you completed or a quest that is gray for you, and no quest it can read in your log names it. When it cannot read every quest in your log, for example under a collapsed header, it calls nothing safe to delete and the window asks you to expand the log.
+Bag Bloat calls an item safe to delete only when it starts a quest you completed or a quest that is gray for you, and no quest it can read in your log names it. If the game hides part of your quest log from addons, it calls nothing safe to delete.
 
 It cannot always tell which quest an item belongs to. A quest can hand you an item to deliver without listing it as an objective, and deleting that item abandons the quest. Such an item shows as On quest when Bag Bloat can tie it to the quest: by the quest's item button, an objective that names it, having seen you accept the quest, or the quest's summary. Otherwise it shows as Quest unknown. Keep a Quest unknown item unless you know it is a leftover.
 
