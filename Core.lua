@@ -1002,34 +1002,6 @@ for _, event in ipairs({
     events:RegisterEvent(event)
 end
 
-local function AbandonDialogOwner(itemID)
-    local QL = C_QuestLog
-    if not (QL.GetAbandonQuestItems and QL.SetAbandonQuest and QL.GetAbandonQuest and QL.SetSelectedQuest
-        and QL.GetSelectedQuest) then
-        return
-    end
-    if StaticPopup_Visible("ABANDON_QUEST") or StaticPopup_Visible("ABANDON_QUEST_WITH_ITEMS") then return end
-    local selectedBefore, abandonTargetBefore = QL.GetSelectedQuest(), QL.GetAbandonQuest()
-    local owner, questsWithItems = nil, 0
-    for questID in pairs(logQuests) do
-        QL.SetSelectedQuest(questID)
-        QL.SetAbandonQuest()
-        local items = QL.GetAbandonQuestItems()
-        if items and #items > 0 then
-            questsWithItems = questsWithItems + 1
-            for _, id in ipairs(items) do
-                if id == itemID then owner = questID end
-            end
-        end
-    end
-    if abandonTargetBefore and logQuests[abandonTargetBefore] then
-        QL.SetSelectedQuest(abandonTargetBefore)
-        QL.SetAbandonQuest()
-    end
-    QL.SetSelectedQuest(selectedBefore or 0)
-    return owner, questsWithItems
-end
-
 -- The first slot in your bags, or the open bank, that holds itemID.
 function ns.FindItem(itemID)
     local lastBag = #BAGS + (ns.bankOpen and #BANK_BAGS or 0)
@@ -1115,14 +1087,6 @@ function ns.Explain(bag, slot, itemID)
     local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
     add("log quests read", readQuests .. " of " .. tostring(questsInLog))
     add("whole log read", ns.logComplete)
-    local abandonOwner, withItems = AbandonDialogOwner(itemID)
-    if not withItems then
-        add("destroyed on abandoning", "not read (no such API, or the abandon dialog is open)")
-    else
-        add("log quests that destroy an item when abandoned", withItems)
-        add("destroyed on abandoning", abandonOwner and (abandonOwner .. " " .. tostring(QuestTitle(abandonOwner)))
-            or "none")
-    end
     local verdict, ownerID = ClassifyQuest(itemID, name, questID, isActive, isQuestItem)
     if verdict then verdict = Override(verdict, itemID, cdb.keep, cdb.hide) end
     add("final verdict", verdict and VERDICTS[verdict].label or "not a quest item")
