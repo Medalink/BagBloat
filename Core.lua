@@ -7,6 +7,9 @@ local gmatch, gsub, lower, match = string.gmatch, string.gsub, string.lower, str
 -- [questID] = the area a quest-starting item belongs to, from QuestZones.lua.
 local QUEST_AREA = ns.QUEST_AREA or {}
 local QUEST_ITEMS = ns.QUEST_ITEMS or {}
+local QUEST_REPEATS = ns.QUEST_REPEATS or {}
+local QUEST_SIDE = ns.QUEST_SIDE or {}
+local SIDES = { Alliance = 1, Horde = 2 }
 
 local QUEST_ITEM_CLASS = Enum.ItemClass and Enum.ItemClass.Questitem or 12
 local BAG = Enum.BagIndex
@@ -41,10 +44,12 @@ local BANKER = Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
 
 -- order sorts the window: things you can delete first, things to keep last.
 ns.VERDICTS = {
-    done    = { order = 1, safe = true, mark = "check",  label = "Quest done",      status = "Completed",         tip = "Quest already completed. Safe to delete.",   r = 0.30, g = 0.85, b = 0.40 },
-    gray    = { order = 2, safe = true, mark = "x",  label = "Gray quest",      status = "Not started",       tip = "Quest is gray for you. Safe to delete.",     r = 0.62, g = 0.62, b = 0.62 },
-    orphan  = { order = 3, mark = "question", label = "Quest unknown", tip = "Can't match this to a quest. Keep it unless you know it is a leftover.", r = 1.00, g = 0.70, b = 0.25 },
+    done    = { order = 1, safe = true, proof = true, mark = "x", label = "Quest done", status = "Completed", tip = "Safe to delete. Every quest known to use this is completed.", r = 0.30, g = 0.85, b = 0.40 },
+    orphan  = { order = 3, mark = "question", label = "Quest unknown", tip = "Not proven safe to delete. Keep it unless you know it is a leftover.", r = 1.00, g = 0.70, b = 0.25 },
+    open    = { order = 4, proof = true, mark = "question", label = "Quest to do", status = "Can still be done", tip = "Keep it. A quest you can still do uses this.", r = 1.00, g = 0.82, b = 0.00 },
     starter = { order = 4, mark = "question",  label = "Starts a quest",  status = "Not started",       tip = "Starts a quest you have not done.",       r = 1.00, g = 0.82, b = 0.00 },
+    gray    = { order = 4, mark = "question", label = "Gray quest", status = "Not started", tip = "Starts a quest you have not done. It is gray for you.", r = 0.62, g = 0.62, b = 0.62 },
+    shared  = { order = 5, proof = true, mark = "question", label = "Account bank", status = "Completed", tip = "Keep it. You completed its quests, but another character can take it from the account bank.", r = 1.00, g = 0.70, b = 0.25 },
     hidden  = { order = 5, mark = "question", label = "Hidden quest", tip = "Starts a hidden quest with no name. Keep it.", r = 1.00, g = 0.62, b = 0.20 },
     secret  = { order = 5, mark = "question", label = "Secret quest", tip = "Part of a secret quest chain. Keep it.", r = 0.75, g = 0.45, b = 1.00 },
     active  = { order = 6, mark = "check",  label = "On quest",        status = "In your quest log", tip = "A quest in your log needs this.",         r = 0.40, g = 0.70, b = 1.00 },
@@ -299,9 +304,11 @@ local function TableOwnerInLog(itemID)
     end
 end
 
+local IN_ITEM_TABLE = "quest item table"
+
 local function OwnerInLog(itemID, name)
     local owner = TableOwnerInLog(itemID)
-    if owner then return owner, "quest item table" end
+    if owner then return owner, IN_ITEM_TABLE end
     owner = specialItems[itemID]
     if owner then return owner, "the quest's item button" end
     local named = name and name ~= ""
@@ -323,53 +330,120 @@ local function OwnerInLog(itemID, name)
     end
 end
 
+local function RequestQuest(questID)
+    if not questRequested[questID] then
+        questRequested[questID] = true
+        C_QuestLog.RequestLoadQuestByID(questID)
+    end
+end
+
+local playerSide
+
+local function OtherSide(questID)
+    local side = QUEST_SIDE[questID]
+    return side ~= nil and playerSide ~= nil and side ~= playerSide
+end
+
+local REPEATS, NOT_COMPLETED = "Can be done again", "Not completed"
+
+local function WhyStillDoable(questID)
+    if QUEST_REPEATS[questID] or (C_QuestLog.IsRepeatableQuest and C_QuestLog.IsRepeatableQuest(questID)) then
+        return REPEATS
+    end
+    if not C_QuestLog.IsQuestFlaggedCompleted(questID) then return NOT_COMPLETED end
+end
+
+local knownQuests = {}
+
+local function ListKnownQuests(itemID, startedQuest)
+    local n = 0
+    if startedQuest then
+        n = 1
+        knownQuests[1] = startedQuest
+    end
+    local givenBy = ns.CharDB().given[itemID]
+    if givenBy and givenBy ~= startedQuest then
+        n = n + 1
+        knownQuests[n] = givenBy
+    end
+    local tableQuests = QUEST_ITEMS[itemID]
+    local single = type(tableQuests) == "number"
+    for i = 1, single and 1 or tableQuests and #tableQuests or 0 do
+        local questID = single and tableQuests or tableQuests[i]
+        if questID ~= startedQuest and questID ~= givenBy and not OtherSide(questID) then
+            n = n + 1
+            knownQuests[n] = questID
+        end
+    end
+    for i = #knownQuests, n + 1, -1 do knownQuests[i] = nil end
+    return n
+end
+
+local function KnownQuestsFinished(itemID, startedQuest)
+    for i = 1, ListKnownQuests(itemID, startedQuest) do
+        local why = WhyStillDoable(knownQuests[i])
+        if why then return nil, knownQuests[i], why end
+    end
+    return knownQuests[1]
+end
+
+local STARTS_LOG_QUEST = "it starts this quest"
+local NO_KNOWN_QUEST = "No source lists a quest for this item."
+local LOG_FOLDED = "Its known quests are completed, but a folded header hides part of your quest log."
+    .. " Unfold it to check again."
+local NAME_NOT_LOADED = "Its name has not loaded yet, so your quest log could not be searched for it."
+
 -- The rules, on plain values, so an item in your bags and one remembered from
 -- the bank are judged the same way. questID is what the game reports for the
 -- item; the quest that owns an objective item comes back as the second value.
-local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem)
-    if SECRET_ITEMS[itemID] then
-        return "secret", questID and questID > 0 and questID or nil
-    end
-    if questID and questID > 0 then
-        if isActive or OnQuest(questID) then return "active", questID end
+local function ClassifyQuest(itemID, itemName, questID, isActive, isQuestItem, inAccountBank)
+    local starts = questID and questID > 0 and questID or nil
+    if SECRET_ITEMS[itemID] then return "secret", starts end
+    if starts then
+        if isActive or OnQuest(starts) then return "active", starts, STARTS_LOG_QUEST end
         local tableOwner = TableOwnerInLog(itemID)
-        if tableOwner then return "active", tableOwner end
+        if tableOwner then return "active", tableOwner, IN_ITEM_TABLE end
         -- A quest with no title is a hidden one, never shown to the player,
         -- so only a named quest can make the item safe to delete.
-        local title = QuestTitle(questID)
+        local title = QuestTitle(starts)
         local named = title and title ~= ""
-        if named then
-            local done = C_QuestLog.IsQuestFlaggedCompleted(questID)
-            local level = not done and QuestLevel(questID)
-            if done or (level and IsGray(level)) then
-                local owner = OwnerInLog(itemID, itemName)
-                if owner then return "active", owner end
-                if not ns.logComplete then return "orphan" end
-                return done and "done" or "gray", questID
+        if not (named and C_QuestLog.IsQuestFlaggedCompleted(starts)) then
+            local level = named and QuestLevel(starts)
+            if level and IsGray(level) then
+                local owner, how = OwnerInLog(itemID, itemName)
+                if owner then return "active", owner, how end
+                return "gray", starts
             end
-            if level then return "starter", questID end
+            if level then return "starter", starts end
+            if questResolved[starts] then return named and "starter" or "hidden", starts end
+            RequestQuest(starts)
+            return "pending", starts
         end
-        if questResolved[questID] then return named and "starter" or "hidden", questID end
-        if not questRequested[questID] then
-            questRequested[questID] = true
-            C_QuestLog.RequestLoadQuestByID(questID)
+    else
+        if not isQuestItem then
+            local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
+            isQuestItem = classID == QUEST_ITEM_CLASS
         end
-        return "pending", questID
+        if not isQuestItem then
+            local tableOwner = TableOwnerInLog(itemID)
+            if tableOwner then return "active", tableOwner, IN_ITEM_TABLE end
+            return nil
+        end
     end
 
-    if not isQuestItem then
-        local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
-        isQuestItem = classID == QUEST_ITEM_CLASS
+    local owner, how = OwnerInLog(itemID, itemName)
+    if owner then return "active", owner, how end
+    local finishedQuest, doableQuest = KnownQuestsFinished(itemID, starts)
+    if doableQuest then
+        RequestQuest(doableQuest)
+        return "open", doableQuest
     end
-    if not isQuestItem then
-        local tableOwner = TableOwnerInLog(itemID)
-        if tableOwner then return "active", tableOwner end
-        return nil
-    end
-
-    local owner = OwnerInLog(itemID, itemName)
-    if owner then return "active", owner end
-    return "orphan"
+    if not finishedQuest then return "orphan", nil, NO_KNOWN_QUEST end
+    if not itemName or itemName == "" then return "orphan", nil, NAME_NOT_LOADED end
+    if not ns.logComplete then return "orphan", nil, LOG_FOLDED end
+    RequestQuest(finishedQuest)
+    if inAccountBank then return "shared", finishedQuest end
+    return "done", finishedQuest
 end
 
 -- Your own lists decide last, for items in your bags and remembered ones alike.
@@ -450,11 +524,12 @@ local function ZoneFor(questID, verdict)
     return logZone[questID] or (verdict == "active" and MapZoneName(questID)) or AreaZoneName(questID) or nil
 end
 
-local function SetQuestFields(rec, verdict, questID)
+local function SetQuestFields(rec, verdict, questID, startsQuest, why)
     local inLog = questID and logQuests[questID] ~= nil
     local level = questID and QuestLevel(questID)
     local title = questID and QuestTitle(questID)
     rec.verdict, rec.questID, rec.questLevel, rec.questTitle = verdict, questID, level, title
+    rec.startsQuest, rec.why = startsQuest, why
     rec.questText = title and (level and "[" .. level .. "] " .. title or title) or nil
     rec.zone = ZoneFor(questID, verdict)
     rec.objectives = inLog and logObjectives[questID] or nil
@@ -479,7 +554,7 @@ end
 
 -- Ends a scan for one bank section. A section read live keeps only what this
 -- scan saw; one out of reach is listed from what the last visit saw.
-local function CloseSection(list, live, settled, seen, n, safe, keep, hide)
+local function CloseSection(list, live, settled, seen, n, safe, keep, hide, shared)
     if live then
         if settled then
             for i = #list, seen + 1, -1 do list[i] = nil end
@@ -488,13 +563,14 @@ local function CloseSection(list, live, settled, seen, n, safe, keep, hide)
     end
     for i = 1, #list do
         local e = list[i]
-        local verdict, questID = ClassifyQuest(e.itemID, e.name, e.questID, false, e.isQuestItem)
+        local verdict, questID, why = ClassifyQuest(e.itemID, e.name, e.questID, false, e.isQuestItem, shared)
         if verdict then
             n = n + 1
             local rec = PoolRecord(n)
-            verdict = Override(verdict, e.itemID, keep, hide)
+            local yours = Override(verdict, e.itemID, keep, hide)
+            if yours ~= verdict then verdict, why = yours, nil end
             SetItemFields(rec, nil, nil, e.itemID, e.name, e.link, e.icon, e.count, e.quality, true, true)
-            SetQuestFields(rec, verdict, questID)
+            SetQuestFields(rec, verdict, questID, e.questID, why)
             records[n] = rec
             if VERDICTS[verdict].safe then safe = safe + 1 end
         end
@@ -509,6 +585,7 @@ local function Scan()
         ReadQuestLog()
     end
     bagsDirty = false
+    playerSide = SIDES[UnitFactionGroup("player")]
     wipe(records); wipe(byItem); wipe(bySlot)
     local cdb = ns.CharDB()
     local keep, hide = cdb.keep, cdb.hide
@@ -524,18 +601,20 @@ local function Scan()
             local itemID = C_Container.GetContainerItemID(bag, slot)
             local info = itemID and IsRelevant(bag, slot, itemID) and C_Container.GetContainerItemInfo(bag, slot)
             local qi = info and C_Container.GetContainerItemQuestInfo(bag, slot)
-            local verdict, questID
+            local startsQuest = qi and qi.questID and qi.questID > 0 and qi.questID or nil
+            local verdict, questID, why
             if info then
-                verdict, questID = ClassifyQuest(itemID, info.itemName, qi and qi.questID, qi and qi.isActive,
-                    qi and qi.isQuestItem)
+                verdict, questID, why = ClassifyQuest(itemID, info.itemName, startsQuest, qi and qi.isActive,
+                    qi and qi.isQuestItem, IS_ACCOUNT[bag])
             end
             if verdict then
                 n = n + 1
                 local rec = PoolRecord(n)
-                verdict = Override(verdict, itemID, keep, hide)
+                local yours = Override(verdict, itemID, keep, hide)
+                if yours ~= verdict then verdict, why = yours, nil end
                 SetItemFields(rec, bag, slot, itemID, info.itemName, info.hyperlink, info.iconFileID,
                     info.stackCount, info.quality, inBank, nil)
-                SetQuestFields(rec, verdict, questID)
+                SetQuestFields(rec, verdict, questID, startsQuest, why)
                 records[n] = rec
                 byItem[itemID] = byItem[itemID] or rec
                 bySlot[ns.SlotKey(bag, slot)] = rec
@@ -556,7 +635,7 @@ local function Scan()
         end
     end
     n, safe = CloseSection(cdb.bank, charLive, settled, charN, n, safe, keep, hide)
-    _, safe = CloseSection(cdb.warbank, acctLive, settled, acctN, n, safe, keep, hide)
+    _, safe = CloseSection(cdb.warbank, acctLive, settled, acctN, n, safe, keep, hide, true)
     sort(records, ByVerdict)
     ns.safeCount, ns.safeBagCount = safe, safeBag
     scanCount = scanCount + 1
@@ -613,13 +692,56 @@ local function AddDetailLines(tooltip, rec)
     tooltip:AddDoubleLine("Item ID", rec.itemID, 0.6, 0.6, 0.6, 1, 1, 1)
 end
 
+local function QuestName(questID, withID)
+    local title = QuestTitle(questID)
+    if not title or title == "" then
+        RequestQuest(questID)
+        return "Quest " .. questID
+    end
+    local level = QuestLevel(questID)
+    local text = level and "[" .. level .. "] " .. title or title
+    return withID and text .. " (" .. questID .. ")" or text
+end
+
+local PROOF_LINES = 4
+
+local function AddQuestProof(tooltip, rec, withIDs)
+    local n = ListKnownQuests(rec.itemID, rec.startsQuest)
+    local shown = 0
+    for pass = 1, 2 do
+        local stillDoablePass = pass == 1
+        for i = 1, n do
+            local why = WhyStillDoable(knownQuests[i])
+            if (why ~= nil) == stillDoablePass and shown < PROOF_LINES then
+                shown = shown + 1
+                local quest = QuestName(knownQuests[i], withIDs)
+                if why then
+                    tooltip:AddLine(why .. ": " .. quest, 1.00, 0.82, 0.00, true)
+                else
+                    tooltip:AddLine("Completed: " .. quest, 0.30, 0.85, 0.40, true)
+                end
+            end
+        end
+    end
+    if n > shown then tooltip:AddLine(format("and %d more known quests", n - shown), 0.6, 0.6, 0.6) end
+end
+
 local tipOwner
 function ns.AddVerdictLines(tooltip, rec)
     local v = VERDICTS[rec.verdict]
     if not v.line then return end
+    local alt = IsAltKeyDown()
     tooltip:AddLine(v.line, v.r, v.g, v.b, true)
-    if rec.questText then tooltip:AddLine(rec.questText, 0.85, 0.85, 0.85, true) end
-    if IsAltKeyDown() then AddDetailLines(tooltip, rec) end
+    if v.proof and not InCombatLockdown() then
+        AddQuestProof(tooltip, rec, alt)
+        if v.safe then tooltip:AddLine("No quest in your log uses it.", 0.30, 0.85, 0.40, true) end
+    else
+        if rec.questText then tooltip:AddLine(rec.questText, 0.85, 0.85, 0.85, true) end
+        if rec.why then
+            tooltip:AddLine(rec.verdict == "active" and "Matched by: " .. rec.why or rec.why, 0.6, 0.6, 0.6, true)
+        end
+    end
+    if alt then AddDetailLines(tooltip, rec) end
     if tooltip == GameTooltip then tipOwner = tooltip:GetOwner() end
 end
 
@@ -1048,17 +1170,20 @@ function ns.Explain(bag, slot, itemID)
     add("client build", gameVersion .. " (" .. tostring(gameBuild) .. ")")
     add("player level", UnitLevel("player"))
 
-    local info, qi, entry
+    local info, qi, entry, shared
     if bag and C_Container.GetContainerItemID(bag, slot) == itemID then
         info = C_Container.GetContainerItemInfo(bag, slot)
         qi = C_Container.GetContainerItemQuestInfo(bag, slot)
+        shared = IS_ACCOUNT[bag]
     else
         if bag then add("note", "that slot holds a different item now") end
         bag, slot = nil, nil
         local cdb = ns.CharDB()
         for _, list in ipairs({ cdb.bank, cdb.warbank }) do
             for _, e in ipairs(list) do
-                if e.itemID == itemID then entry = entry or e end
+                if e.itemID == itemID and not entry then
+                    entry, shared = e, list == cdb.warbank
+                end
             end
         end
     end
@@ -1103,6 +1228,16 @@ function ns.Explain(bag, slot, itemID)
     local known = QUEST_ITEMS[itemID]
     add("quests in the item table", type(known) == "table" and table.concat(known, ", ") or known or "none")
     add("came with quest", cdb.given[itemID] or "none")
+    add("faction", UnitFactionGroup("player"))
+    for _, tableQuest in ipairs(type(known) == "table" and known or { known }) do
+        add("table quest " .. tableQuest, OtherSide(tableQuest) and "other faction, not counted"
+            or lower(WhyStillDoable(tableQuest) or "finished"))
+    end
+    local starts = questID and questID > 0 and questID or nil
+    local finishedQuest, doableQuest, why = KnownQuestsFinished(itemID, starts)
+    add("every known quest finished", doableQuest and ("no, quest " .. doableQuest .. " " .. lower(why))
+        or finishedQuest and "yes" or "no quest known")
+    add("in the account bank", shared == true)
     add("log quests with no item objective", #summaryQuest)
     add("owner in log", owner and (owner .. " " .. tostring(QuestTitle(owner)) .. " (" .. how .. ")") or "none")
     local readQuests = 0
@@ -1110,9 +1245,10 @@ function ns.Explain(bag, slot, itemID)
     local _, questsInLog = C_QuestLog.GetNumQuestLogEntries()
     add("log quests read", readQuests .. " of " .. tostring(questsInLog))
     add("whole log read", ns.logComplete)
-    local verdict, ownerID = ClassifyQuest(itemID, name, questID, isActive, isQuestItem)
+    local verdict, ownerID = ClassifyQuest(itemID, name, questID, isActive, isQuestItem, shared)
     if verdict then verdict = Override(verdict, itemID, cdb.keep, cdb.hide) end
     add("final verdict", verdict and VERDICTS[verdict].label or "not a quest item")
+    add("safe to delete", verdict ~= nil and VERDICTS[verdict].safe == true)
     add("zone used", ZoneFor(ownerID, verdict) or "none")
     return lines
 end
@@ -1121,6 +1257,14 @@ local function PrintStats()
     UpdateAddOnMemoryUsage()
     print(string.format("Bag Bloat: %.0f KB, %d quest items, %d scans, last scan %.2f ms",
         GetAddOnMemoryUsage("BagBloat"), #records, scanCount, lastScanMs))
+end
+
+local function PrintCredits()
+    print("Bag Bloat quest item table. Reduced to item and quest numbers and combined from these sources:")
+    for _, source in ipairs(ns.QUEST_SOURCES or {}) do print(source) end
+    print("Quest zone table from pfQuest (https://github.com/shagu/pfQuest), MIT licence,"
+        .. " Copyright (c) 2017-2021 Eric Mauser (Shagu).")
+    print("THIRD-PARTY.md in the addon folder has the full notices.")
 end
 
 SLASH_BAGBLOAT1 = "/bagbloat"
@@ -1132,6 +1276,8 @@ SlashCmdList.BAGBLOAT = function(msg)
         PrintStats()
     elseif word == "why" then
         ns.Why(rest)
+    elseif word == "credits" then
+        PrintCredits()
     elseif word == "options" or word == "settings" then
         ns.OpenOptions()
     else
