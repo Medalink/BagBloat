@@ -22,8 +22,7 @@
 # first add that cache's quest start items to the --forever file. The cache holds
 # what the server sent for the quests that client has seen, Forever's own quests
 # included. --committed names the table to compare against when it is not the --out
-# file (default: the --out file as it stands). --commit, --eg-commit, --tdb-release and --client-build name the sources
-# in the output header.
+# file (default: the --out file as it stands).
 #
 # Standard library only, deterministic. The inputs are parsed as data and never
 # executed. It exits with an error when the new table has fewer items than the
@@ -49,11 +48,6 @@ WDB_RECORD_SIZE_BYTE = 12
 WDB_FOREVER_RECORD_SIZE = 12296
 WDB_START_ITEM_BYTE = 96
 FOREVER_ITEM_ID_FLOOR = 150000
-
-DEFAULT_CLASSIC_COMMIT = "04bc47631b680b99cdfeee88488dafb5e871c207"
-DEFAULT_EG_COMMIT = "58ca87ef508e58bdf2b548f69d5609b75dd4bab7"
-DEFAULT_TDB_RELEASE = "forever-tdb-2026-10-14"
-DEFAULT_CLIENT_BUILD = "1.60.1.71037"
 
 CLASSIC_QUEST_COLUMNS = {
     "entry": 0, "RequiredRaces": 8, "QuestFlags": 20, "SpecialFlags": 21, "SrcItemId": 27,
@@ -479,22 +473,6 @@ def pack(pieces, indent="  "):
     return lines
 
 
-def lua_string(text, indent="  "):
-    """Returns text as one Lua string table entry, joined with .. so that each line fits."""
-    chunks, cur = [], ""
-    for word in text.split(" "):
-        piece = " " + word if chunks or cur else word
-        if cur and len(cur) + len(piece) > LINE_WIDTH - 12:
-            chunks.append(cur)
-            cur = piece
-        else:
-            cur += piece
-    chunks.append(cur)
-    lines = [indent + ("  .. " if i else "") + json.dumps(chunk) for i, chunk in enumerate(chunks)]
-    lines[-1] += ","
-    return lines
-
-
 def entry_pieces(item_id, owners):
     """Returns one item's table entry as strings that each fit on a line."""
     if len(owners) == 1:
@@ -520,10 +498,6 @@ def main():
     p.add_argument("--questcache")
     p.add_argument("--out", required=True)
     p.add_argument("--committed")
-    p.add_argument("--commit", default=DEFAULT_CLASSIC_COMMIT)
-    p.add_argument("--eg-commit", default=DEFAULT_EG_COMMIT)
-    p.add_argument("--tdb-release", default=DEFAULT_TDB_RELEASE)
-    p.add_argument("--client-build", default=DEFAULT_CLIENT_BUILD)
     a = p.parse_args()
 
     item_class, names, start_quest, questv2 = read_client(a.client)
@@ -595,18 +569,6 @@ def main():
     repeat_pieces = ["[%d]=true," % q for q in repeats]
     side_pieces = ["[%d]=%d," % (q, side[q]) for q in sorted(side)]
 
-    sources = [
-        "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0"
-        " (https://creativecommons.org/licenses/by/4.0/). EG Link quest data,"
-        " github.com/JIVESCORP/eg-link-output-wowf, commit %s, products %s."
-        % (a.eg_commit, ", ".join(sorted({product for _, product, _ in eg_builds}))),
-        "cmangos classic-db, licensed under GPL-3.0. github.com/cmangos/classic-db, commit %s." % a.commit,
-    ]
-    if a.tdb:
-        sources.append("ForeverCore world database, licensed under GPL-2.0. github.com/Karrz1/ForeverCore,"
-                       " release %s." % a.tdb_release)
-    sources.append("WoW Forever client %s tables Item, ItemSparse, ChrRaces and QuestV2." % a.client_build)
-
     links = ["https://github.com/cmangos/classic-db"]
     if a.tdb:
         links.append("https://github.com/Karrz1/ForeverCore")
@@ -616,16 +578,12 @@ def main():
         "-- %s," % " and ".join(links),
         "-- the Forever client's tables and tools/forever_quest_items.csv, read from a Forever client's",
         "-- quest cache. The data was changed: reduced to item, quest and faction numbers and combined,",
-        "-- every pair kept from every source. QUEST_SOURCES: each source's credit and licence.",
+        "-- every pair kept from every source. THIRD-PARTY.md has each source's credit and licence.",
         "-- QUEST_ITEMS: itemID -> the quest, or the list of quests, that hands the item out, uses it up,",
         "-- drops it or asks for it. QUEST_REPEATS: quests any source marks as doable more than once.",
         "-- QUEST_SIDE: quests one faction alone can take (1 Alliance, 2 Horde), where all sources agree.",
         "local _, ns = ...",
-        "ns.QUEST_SOURCES = {",
     ]
-    for source in sources:
-        header += lua_string(source)
-    header.append("}")
     out = header + ["ns.QUEST_ITEMS = {"] + pack(items_pieces) + ["}", "ns.QUEST_REPEATS = {"]
     out += pack(repeat_pieces) + ["}", "ns.QUEST_SIDE = {"] + pack(side_pieces) + ["}", ""]
     text = "\n".join(out)

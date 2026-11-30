@@ -3,22 +3,11 @@
 -- https://github.com/cmangos/classic-db and https://github.com/Karrz1/ForeverCore,
 -- the Forever client's tables and tools/forever_quest_items.csv, read from a Forever client's
 -- quest cache. The data was changed: reduced to item, quest and faction numbers and combined,
--- every pair kept from every source. QUEST_SOURCES: each source's credit and licence.
+-- every pair kept from every source. THIRD-PARTY.md has each source's credit and licence.
 -- QUEST_ITEMS: itemID -> the quest, or the list of quests, that hands the item out, uses it up,
 -- drops it or asks for it. QUEST_REPEATS: quests any source marks as doable more than once.
 -- QUEST_SIDE: quests one faction alone can take (1 Alliance, 2 Horde), where all sources agree.
 local _, ns = ...
-ns.QUEST_SOURCES = {
-  "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0"
-    .. " (https://creativecommons.org/licenses/by/4.0/). EG Link quest data,"
-    .. " github.com/JIVESCORP/eg-link-output-wowf, commit"
-    .. " 58ca87ef508e58bdf2b548f69d5609b75dd4bab7, products wow_classic_beta, wowf.",
-  "cmangos classic-db, licensed under GPL-3.0. github.com/cmangos/classic-db, commit"
-    .. " 04bc47631b680b99cdfeee88488dafb5e871c207.",
-  "ForeverCore world database, licensed under GPL-2.0. github.com/Karrz1/ForeverCore,"
-    .. " release forever-tdb-2026-10-14.",
-  "WoW Forever client 1.60.1.71037 tables Item, ItemSparse, ChrRaces and QuestV2.",
-}
 ns.QUEST_ITEMS = {
   [182]=6, [725]=102, [732]=38, [735]=71, [737]={48,573}, [738]=49, [739]=49, [740]=49, [742]=51,
   [743]=53, [745]=54, [748]=59, [750]={33,179}, [752]=18, [772]=60, [773]=47, [780]=46, [782]=11,

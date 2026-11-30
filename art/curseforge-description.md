@@ -62,7 +62,7 @@ The table keeps every pair from every source:
 - The ForeverCore world database (https://github.com/Karrz1/ForeverCore), GPL-2.0.
 - The game client's item, quest and race tables.
 
-The data was changed: it was reduced to item, quest and faction numbers and combined. THIRD-PARTY.md in the addon folder names the commit or release of each source and the date it was checked. `/bloat credits` prints the sources in the game.
+The data was changed: it was reduced to item, quest and faction numbers and combined. THIRD-PARTY.md in the addon folder names the commit or release of each source and the date it was checked.
 
 ## The window
 

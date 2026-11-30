@@ -94,7 +94,7 @@ source:
 
 The data was changed: it was reduced to item, quest and faction numbers and
 combined. THIRD-PARTY.md names the commit or release of each source and the date
-it was checked. `/bloat credits` prints the sources in the game.
+it was checked.
 
 Open the window with `/bloat`, `/bagbloat` or the addon compartment button next
 to the minimap. Click a row to pick the item up, then click outside your bags to

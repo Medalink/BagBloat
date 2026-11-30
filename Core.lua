@@ -1259,14 +1259,6 @@ local function PrintStats()
         GetAddOnMemoryUsage("BagBloat"), #records, scanCount, lastScanMs))
 end
 
-local function PrintCredits()
-    print("Bag Bloat quest item table. Reduced to item and quest numbers and combined from these sources:")
-    for _, source in ipairs(ns.QUEST_SOURCES or {}) do print(source) end
-    print("Quest zone table from pfQuest (https://github.com/shagu/pfQuest), MIT licence,"
-        .. " Copyright (c) 2017-2021 Eric Mauser (Shagu).")
-    print("THIRD-PARTY.md in the addon folder has the full notices.")
-end
-
 SLASH_BAGBLOAT1 = "/bagbloat"
 SLASH_BAGBLOAT2 = "/bloat"
 SlashCmdList.BAGBLOAT = function(msg)
@@ -1276,8 +1268,6 @@ SlashCmdList.BAGBLOAT = function(msg)
         PrintStats()
     elseif word == "why" then
         ns.Why(rest)
-    elseif word == "credits" then
-        PrintCredits()
     elseif word == "options" or word == "settings" then
         ns.OpenOptions()
     else
