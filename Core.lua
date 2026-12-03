@@ -40,7 +40,12 @@ end
 ns.bankOpen = false
 ns.moving = false
 local BANK_TYPE = Enum.BankType and Enum.BankType.Character
-local BANKER = Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
+local CHARACTER_BANKERS = {}
+if Enum.PlayerInteractionType then
+    for _, name in ipairs({ "Banker", "CharacterBanker" }) do
+        CHARACTER_BANKERS[#CHARACTER_BANKERS + 1] = Enum.PlayerInteractionType[name]
+    end
+end
 
 -- order sorts the window: things you can delete first, things to keep last.
 ns.VERDICTS = {
@@ -767,10 +772,11 @@ local cursorWaits = 0
 local function BankIsOpen()
     if not ns.bankOpen then return false end
     local pim = C_PlayerInteractionManager
-    if BANKER and pim and pim.IsInteractingWithNpcOfType then
-        return pim.IsInteractingWithNpcOfType(BANKER) == true
+    if #CHARACTER_BANKERS == 0 or not (pim and pim.IsInteractingWithNpcOfType) then return true end
+    for _, kind in ipairs(CHARACTER_BANKERS) do
+        if pim.IsInteractingWithNpcOfType(kind) == true then return true end
     end
-    return true
+    return false
 end
 ns.BankIsOpen = BankIsOpen
 
